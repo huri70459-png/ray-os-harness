@@ -1,14 +1,17 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import {
   Bot,
   Brain,
   ChevronDown,
   Cpu,
+  Database,
   FolderKanban,
   Home,
+  KeyRound,
+  Layers,
   MessageSquare,
   Moon,
   PanelLeft,
@@ -16,6 +19,7 @@ import {
   Plus,
   Puzzle,
   Search,
+  Server,
   Settings,
   Sun,
   Terminal,
@@ -23,6 +27,7 @@ import {
 } from 'lucide-react';
 import { INITIAL_CORTEX_STATE } from '@/lib/seed-data';
 import { BOTTOM_NAV_ITEMS, PRIMARY_NAV_ITEMS } from '@/mock/nav';
+import { useNavigationStore } from '@/stores/navigationStore';
 import type {
   AgentDefinition,
   BrainItem,
@@ -53,27 +58,34 @@ import { WorkflowsModule } from './modules/WorkflowsModule';
 import { PluginsModule } from './modules/PluginsModule';
 import { SettingsModule } from './modules/SettingsModule';
 import { OnboardingWizard } from './modules/OnboardingWizard';
+import { McpPage, MemoryPage, ModelsPage, ProvidersPage } from './pages/WorkspacePages';
 
 const STORAGE_KEY = 'cortex-harness-state-v1';
 const CONTEXT_PANEL_STORAGE_KEY = 'cortex-context-panel-open';
 
 const NAV_ICONS: Record<NavIconName, React.ReactNode> = {
   home: <Home className="w-[18px] h-[18px]" />,
+  providers: <KeyRound className="w-[18px] h-[18px]" />,
+  models: <Layers className="w-[18px] h-[18px]" />,
+  knowledge: <Brain className="w-[18px] h-[18px]" />,
+  memory: <Database className="w-[18px] h-[18px]" />,
+  mcp: <Server className="w-[18px] h-[18px]" />,
+  settings: <Settings className="w-[18px] h-[18px]" />,
   chat: <MessageSquare className="w-[18px] h-[18px]" />,
   agents: <Bot className="w-[18px] h-[18px]" />,
   runtime: <Cpu className="w-[18px] h-[18px]" />,
-  knowledge: <Brain className="w-[18px] h-[18px]" />,
   projects: <FolderKanban className="w-[18px] h-[18px]" />,
   workflows: <Zap className="w-[18px] h-[18px]" />,
   plugins: <Puzzle className="w-[18px] h-[18px]" />,
-  settings: <Settings className="w-[18px] h-[18px]" />,
 };
 
 export function CortexShell() {
   const [state, setState] = useState<CortexState>(INITIAL_CORTEX_STATE);
   const [hydrated, setHydrated] = useState(false);
 
-  const [activeModule, setActiveModule] = useState<ModuleId>('home');
+  const selectedPage = useNavigationStore((s) => s.selectedPage);
+  const setSelectedPage = useNavigationStore((s) => s.setSelectedPage);
+
   const [knowledgeTab, setKnowledgeTab] = useState<KnowledgeTab>('brain');
   const [activeChatId, setActiveChatId] = useState<string>(INITIAL_CORTEX_STATE.chats[0].id);
   const [selectedAgentId, setSelectedAgentId] = useState<string>(INITIAL_CORTEX_STATE.agents[0].id);
@@ -82,7 +94,7 @@ export function CortexShell() {
   const [selectedProjectId, setSelectedProjectId] = useState<string>(INITIAL_CORTEX_STATE.projects[0].id);
 
   const [contextOpen, setContextOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
   const [browserToolsWidth, setBrowserToolsWidth] = useState(400);
   const [runLogOpen, setRunLogOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -94,9 +106,10 @@ export function CortexShell() {
     chatId: INITIAL_CORTEX_STATE.chats[0].id,
   });
 
-  // Load persisted state on mount asynchronously to preserve SSR hydration
+  // Load persisted state and rehydrate Zustand navigation store on mount asynchronously
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
+      void useNavigationStore.persist.rehydrate();
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
@@ -196,7 +209,7 @@ export function CortexShell() {
         runtimeAgentId?: string;
       }
     ) => {
-      setActiveModule(mod);
+      setSelectedPage(mod);
       if (opts?.knowledgeTab) setKnowledgeTab(opts.knowledgeTab);
       if (opts?.chatId) setActiveChatId(opts.chatId);
       if (opts?.projectId) setSelectedProjectId(opts.projectId);
@@ -215,7 +228,7 @@ export function CortexShell() {
         if (mod === 'projects') setInspectorTarget({ kind: 'project', projectId: opts?.projectId ?? selectedProjectId });
       }
     },
-    [activeChatId, selectedAgentId, selectedProjectId]
+    [activeChatId, selectedAgentId, selectedProjectId, setSelectedPage]
   );
 
   const handleCreateChat = useCallback(
@@ -234,10 +247,10 @@ export function CortexShell() {
       };
       setState((prev) => ({ ...prev, chats: [newChat, ...prev.chats] }));
       setActiveChatId(id);
-      setActiveModule('chat');
+      setSelectedPage('chat');
       setInspectorTarget({ kind: 'chat', chatId: id });
     },
-    [state.projects, state.settings.planningModel]
+    [state.projects, state.settings.planningModel, setSelectedPage]
   );
 
   const handleUpdateChat = useCallback((chatId: string, updater: (prev: ChatThread) => ChatThread) => {
@@ -369,7 +382,7 @@ export function CortexShell() {
         if (!r.ok || !j.id) throw new Error(j.error ?? `HTTP ${r.status}`);
         setRuntimeRunId(j.id);
         setRuntimeAgentId(agentId);
-        setActiveModule('runtime');
+        setSelectedPage('runtime');
         addLog({
           source: 'Agent',
           level: 'info',
@@ -381,21 +394,29 @@ export function CortexShell() {
         return null;
       }
     },
-    [addLog]
+    [addLog, setSelectedPage]
   );
 
   const handleOpenRuntimeRun = useCallback(
     (runId: string) => {
       setRuntimeRunId(runId);
-      setActiveModule('runtime');
+      setSelectedPage('runtime');
     },
-    []
+    [setSelectedPage]
   );
 
   const breadcrumbLabel = (() => {
-    switch (activeModule) {
+    switch (selectedPage) {
       case 'home':
         return 'Mission Control';
+      case 'providers':
+        return 'Providers';
+      case 'models':
+        return 'Model Registry';
+      case 'memory':
+        return 'Memory';
+      case 'mcp':
+        return 'MCP Servers';
       case 'chat':
         return `Chat / ${state.chats.find((c) => c.id === activeChatId)?.title ?? 'Session'}`;
       case 'agents':
@@ -416,7 +437,7 @@ export function CortexShell() {
   })();
 
   const renderContextPanel = () => {
-    if (activeModule === 'chat') {
+    if (selectedPage === 'chat') {
       return (
         <div className="space-y-3">
           <button
@@ -458,7 +479,7 @@ export function CortexShell() {
       );
     }
 
-    if (activeModule === 'agents') {
+    if (selectedPage === 'agents') {
       return (
         <div className="space-y-1.5">
           <div className="text-[11px] font-medium text-slate-400 pb-1">Agent Fleet ({state.agents.length})</div>
@@ -484,7 +505,7 @@ export function CortexShell() {
       );
     }
 
-    if (activeModule === 'runtime') {
+    if (selectedPage === 'runtime') {
       return (
         <div className="space-y-3">
           <div className="text-[11px] font-medium text-slate-400 pb-1">Runtime Console</div>
@@ -522,7 +543,7 @@ export function CortexShell() {
       );
     }
 
-    if (activeModule === 'knowledge') {
+    if (selectedPage === 'knowledge') {
       return (
         <div className="space-y-4">
           <div className="space-y-1">
@@ -564,7 +585,7 @@ export function CortexShell() {
       );
     }
 
-    if (activeModule === 'projects') {
+    if (selectedPage === 'projects') {
       return (
         <div className="space-y-1.5">
           <div className="text-[11px] font-medium text-slate-400 pb-1">
@@ -592,7 +613,7 @@ export function CortexShell() {
       );
     }
 
-    if (activeModule === 'workflows') {
+    if (selectedPage === 'workflows') {
       return (
         <div className="space-y-1.5">
           <div className="text-[11px] font-medium text-slate-400 pb-1">Pipelines</div>
@@ -754,21 +775,23 @@ export function CortexShell() {
         {/* 1. Compact 48px Icon Rail */}
         <nav
           aria-label="Primary Workspace Rail"
-          className="w-12 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col items-center justify-between py-2.5"
+          className="relative z-20 w-12 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col items-center justify-between py-2.5 overflow-y-auto"
         >
           <div className="flex flex-col items-center gap-1.5">
             {PRIMARY_NAV_ITEMS.map((item) => {
-              const active = activeModule === item.id;
+              const active = selectedPage === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  data-nav-id={item.id}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => handleNavigate(item.id)}
                   title={item.label}
                   aria-label={item.label}
-                  className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
+                  className={`relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
                     active
-                      ? 'bg-indigo-600 text-white'
+                      ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/30'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -780,17 +803,19 @@ export function CortexShell() {
 
           <div className="flex flex-col items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">
             {BOTTOM_NAV_ITEMS.map((item) => {
-              const active = activeModule === item.id;
+              const active = selectedPage === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
+                  data-nav-id={item.id}
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => handleNavigate(item.id)}
                   title={item.label}
                   aria-label={item.label}
-                  className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${
+                  className={`relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
                     active
-                      ? 'bg-indigo-600 text-white'
+                      ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-500/30'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -806,7 +831,7 @@ export function CortexShell() {
           <aside className="hidden md:flex w-[248px] shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 flex-col overflow-hidden">
             <div className="h-11 px-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 capitalize">
-                {activeModule}
+                {selectedPage}
               </span>
               <span className="text-[11px] font-mono text-slate-400">Context</span>
             </div>
@@ -817,118 +842,121 @@ export function CortexShell() {
         {/* 3. Active Workspace + Toggleable Run Log Drawer */}
         <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           <main className="flex-1 overflow-y-auto min-h-0">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={`${activeModule}-${activeModule === 'knowledge' ? knowledgeTab : 'base'}`}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.14 }}
-                className="h-full"
-              >
-                {activeModule === 'home' && (
-                  <HomeModule
-                    state={state}
-                    onNavigate={handleNavigate}
-                    onToggleTask={handleToggleTask}
-                    onCreateChat={() => handleCreateChat('new')}
-                    onOpenWizard={() => setWizardOpen(true)}
-                  />
-                )}
-                {activeModule === 'chat' && (
-                  <ChatModule
-                    state={state}
-                    activeChatId={activeChatId}
-                    onUpdateChat={handleUpdateChat}
-                    onAddLog={addLog}
-                    onNavigate={handleNavigate}
-                    onCreateChat={(mode) => handleCreateChat(mode ?? 'new')}
-                  />
-                )}
-                {activeModule === 'agents' && (
-                  <AgentsModule
-                    state={state}
-                    selectedAgentId={selectedAgentId}
-                    onSelectAgent={setSelectedAgentId}
-                    onSaveAgent={handleSaveAgent}
-                    onSaveMemoryNote={(title, content, tags) =>
-                      handleAddBrainItem({
-                        id: `brain-${Date.now()}`,
-                        title,
-                        folder: 'Memories',
-                        projectId: null,
-                        tags,
-                        content,
-                        backlinks: [],
-                        updatedAt: new Date().toISOString(),
-                        source: 'Agent Memory Promotion',
-                      })
-                    }
-                    onAddLog={addLog}
-                    onInspect={setInspectorTarget}
-                  />
-                )}
-                {activeModule === 'runtime' && (
-                  <RuntimeModule
-                    key={runtimeRunId ?? 'no-run'}
-                    initialRunId={runtimeRunId}
-                    initialAgentId={runtimeAgentId}
-                    onAddLog={addLog}
-                  />
-                )}
-                {activeModule === 'knowledge' && (
-                  <KnowledgeModule
-                    state={state}
-                    activeTab={knowledgeTab}
-                    onTabChange={setKnowledgeTab}
-                    selectedBrainId={selectedBrainId}
-                    onSelectBrain={setSelectedBrainId}
-                    selectedWikiId={selectedWikiId}
-                    onSelectWiki={setSelectedWikiId}
-                    onAddBrainItem={handleAddBrainItem}
-                    onUpdateBrainItem={handleUpdateBrainItem}
-                    onUpsertWikiPage={handleUpsertWikiPage}
-                    onMergeGraph={handleMergeGraph}
-                    onAddLog={addLog}
-                    onInspect={setInspectorTarget}
-                  />
-                )}
-                {activeModule === 'projects' && (
-                  <ProjectsModule
-                    state={state}
-                    selectedProjectId={selectedProjectId}
-                    onSelectProject={setSelectedProjectId}
-                    onCreateProject={handleCreateProject}
-                    onToggleTask={handleToggleTask}
-                    onAddTask={handleAddTask}
-                    onNavigate={handleNavigate}
-                    onStartProjectChat={(pid) => handleCreateChat('project', pid)}
-                    onInspect={setInspectorTarget}
-                  />
-                )}
-                {activeModule === 'workflows' && (
-                  <WorkflowsModule
-                    state={state}
-                    onToggleWorkflow={handleToggleWorkflow}
-                    onRunWorkflow={handleRunWorkflow}
-                    onCreateWorkflow={handleCreateWorkflow}
-                    onAddLog={addLog}
-                    onInspect={setInspectorTarget}
-                  />
-                )}
-                {activeModule === 'plugins' && (
-                  <PluginsModule state={state} onTogglePlugin={handleTogglePlugin} />
-                )}
-                {activeModule === 'settings' && (
-                  <SettingsModule
-                    state={state}
-                    onUpdateSettings={handleUpdateSettings}
-                    onResetWorkspace={handleResetWorkspace}
-                    onOpenWizard={() => setWizardOpen(true)}
-                  />
-                )}
-              </motion.div>
-            </AnimatePresence>
+            <motion.div
+              key={`${selectedPage}-${selectedPage === 'knowledge' ? knowledgeTab : 'base'}`}
+              initial={false}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.12 }}
+              className="h-full"
+            >
+              {selectedPage === 'home' && (
+                <HomeModule
+                  state={state}
+                  onNavigate={handleNavigate}
+                  onToggleTask={handleToggleTask}
+                  onCreateChat={() => handleCreateChat('new')}
+                  onOpenWizard={() => setWizardOpen(true)}
+                />
+              )}
+              {selectedPage === 'providers' && <ProvidersPage />}
+              {selectedPage === 'models' && <ModelsPage />}
+              {selectedPage === 'memory' && (
+                <MemoryPage state={state} onNavigate={handleNavigate} />
+              )}
+              {selectedPage === 'mcp' && <McpPage />}
+              {selectedPage === 'chat' && (
+                <ChatModule
+                  state={state}
+                  activeChatId={activeChatId}
+                  onUpdateChat={handleUpdateChat}
+                  onAddLog={addLog}
+                  onNavigate={handleNavigate}
+                  onCreateChat={(mode) => handleCreateChat(mode ?? 'new')}
+                />
+              )}
+              {selectedPage === 'agents' && (
+                <AgentsModule
+                  state={state}
+                  selectedAgentId={selectedAgentId}
+                  onSelectAgent={setSelectedAgentId}
+                  onSaveAgent={handleSaveAgent}
+                  onSaveMemoryNote={(title, content, tags) =>
+                    handleAddBrainItem({
+                      id: `brain-${Date.now()}`,
+                      title,
+                      folder: 'Memories',
+                      projectId: null,
+                      tags,
+                      content,
+                      backlinks: [],
+                      updatedAt: new Date().toISOString(),
+                      source: 'Agent Memory Promotion',
+                    })
+                  }
+                  onAddLog={addLog}
+                  onInspect={setInspectorTarget}
+                />
+              )}
+              {selectedPage === 'runtime' && (
+                <RuntimeModule
+                  key={runtimeRunId ?? 'no-run'}
+                  initialRunId={runtimeRunId}
+                  initialAgentId={runtimeAgentId}
+                  onAddLog={addLog}
+                />
+              )}
+              {selectedPage === 'knowledge' && (
+                <KnowledgeModule
+                  state={state}
+                  activeTab={knowledgeTab}
+                  onTabChange={setKnowledgeTab}
+                  selectedBrainId={selectedBrainId}
+                  onSelectBrain={setSelectedBrainId}
+                  selectedWikiId={selectedWikiId}
+                  onSelectWiki={setSelectedWikiId}
+                  onAddBrainItem={handleAddBrainItem}
+                  onUpdateBrainItem={handleUpdateBrainItem}
+                  onUpsertWikiPage={handleUpsertWikiPage}
+                  onMergeGraph={handleMergeGraph}
+                  onAddLog={addLog}
+                  onInspect={setInspectorTarget}
+                />
+              )}
+              {selectedPage === 'projects' && (
+                <ProjectsModule
+                  state={state}
+                  selectedProjectId={selectedProjectId}
+                  onSelectProject={setSelectedProjectId}
+                  onCreateProject={handleCreateProject}
+                  onToggleTask={handleToggleTask}
+                  onAddTask={handleAddTask}
+                  onNavigate={handleNavigate}
+                  onStartProjectChat={(pid) => handleCreateChat('project', pid)}
+                  onInspect={setInspectorTarget}
+                />
+              )}
+              {selectedPage === 'workflows' && (
+                <WorkflowsModule
+                  state={state}
+                  onToggleWorkflow={handleToggleWorkflow}
+                  onRunWorkflow={handleRunWorkflow}
+                  onCreateWorkflow={handleCreateWorkflow}
+                  onAddLog={addLog}
+                  onInspect={setInspectorTarget}
+                />
+              )}
+              {selectedPage === 'plugins' && (
+                <PluginsModule state={state} onTogglePlugin={handleTogglePlugin} />
+              )}
+              {selectedPage === 'settings' && (
+                <SettingsModule
+                  state={state}
+                  onUpdateSettings={handleUpdateSettings}
+                  onResetWorkspace={handleResetWorkspace}
+                  onOpenWizard={() => setWizardOpen(true)}
+                />
+              )}
+            </motion.div>
           </main>
 
           {/* Toggleable Run Log / Terminal Drawer */}
@@ -1012,7 +1040,11 @@ export function CortexShell() {
         open={wizardOpen}
         onClose={() => setWizardOpen(false)}
         onCompleted={() =>
-          addLog('Router', 'success', 'Enterprise setup wizard completed')
+          addLog({
+            source: 'Router',
+            level: 'success',
+            message: 'Enterprise setup wizard completed',
+          })
         }
       />
     </div>

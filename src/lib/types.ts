@@ -1,24 +1,32 @@
 export type ModuleId =
   | 'home'
+  | 'providers'
+  | 'models'
+  | 'knowledge'
+  | 'memory'
+  | 'mcp'
+  | 'settings'
   | 'chat'
   | 'agents'
-  | 'knowledge'
   | 'projects'
   | 'workflows'
   | 'runtime'
-  | 'plugins'
-  | 'settings';
+  | 'plugins';
 
 export type NavIconName =
   | 'home'
+  | 'providers'
+  | 'models'
+  | 'knowledge'
+  | 'memory'
+  | 'mcp'
+  | 'settings'
   | 'chat'
   | 'agents'
-  | 'knowledge'
   | 'projects'
   | 'workflows'
   | 'runtime'
-  | 'plugins'
-  | 'settings';
+  | 'plugins';
 
 export interface NavItem {
   id: ModuleId;
