@@ -1,0 +1,155 @@
+// CORTEX Harness / Second Brain OG AI Studio — data layer.
+// Ported from the original node:sqlite adapter to Prisma (SQLite) so it runs
+// on the platform standard stack. Function signatures are preserved, but all
+// functions are now async (Prisma Client is promise-based).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Setting {
+  key       String @id
+  value     String
+  updatedAt String
+}
+
+model UserAccount {
+  id           String   @id
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         String
+  lastLoginAt  String?
+  createdAt    String
+}
+
+model Project {
+  id          String @id
+  name        String
+  slug        String
+  description String
+  rootPath    String
+  createdAt   String
+  updatedAt   String
+}
+
+model Item {
+  id        String   @id
+  projectId String?
+  title     String
+  content   String
+  sourceApp String
+  metadata  String
+  createdAt String
+}
+
+model BrainAsset {
+  id        String   @id
+  projectId String?
+  filePath  String
+  mimeType  String
+  ocrText   String
+  createdAt String
+}
+
+model AuditEvent {
+  id         String   @id
+  projectId  String?
+  actorType  String
+  actorId    String?
+  eventType  String
+  entityType String
+  entityId   String
+  details    String
+  createdAt  String
+}
+
+// ----- CORTEX Pillar 1-2 agent runtime (blueprint step 0) -----
+
+model AgentRun {
+  id          String   @id @default(cuid())
+  agentId     String
+  parentRunId String?
+  depth       Int      @default(0)
+  task        String
+  status      String // planning|awaiting_plan|running|awaiting_tool|succeeded|failed|cancelled
+  plan        String?
+  budgetJson  String
+  stateJson   String   @default("{}") // projectId, pendingToolCall, judgeRounds
+  tokensUsed  Int      @default(0)
+  costUsd     Float    @default(0)
+  result      String?
+  error       String?
+  // Durable run lock: claim atomically via updateMany on (lockedUntil IS NULL
+  // OR lockedUntil < now); release in a finally, matched on lockToken so an
+  // expired-holder never releases a newer holder's lock.
+  lockedUntil DateTime?
+  lockToken   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  steps       RunStep[]
+  checkpoints Checkpoint[]
+  artifacts   Artifact[]
+  @@index([status])
+  @@index([parentRunId])
+}
+
+model RunStep {
+  id         String   @id @default(cuid())
+  runId      String
+  idx        Int
+  kind       String // model|tool|plan|judge|delegate|compact
+  name       String?
+  inputJson  String
+  outputJson String
+  decision   String? // allow|ask|deny
+  tokens     Int      @default(0)
+  costUsd    Float    @default(0)
+  latencyMs  Int      @default(0)
+  createdAt  DateTime @default(now())
+  run        AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  @@unique([runId, idx])
+}
+
+model Checkpoint {
+  id         String    @id @default(cuid())
+  runId      String
+  stepIdx    Int
+  tool       String
+  targetId   String
+  beforeJson String
+  restoredAt DateTime?
+  createdAt  DateTime  @default(now())
+  run        AgentRun  @relation(fields: [runId], references: [id], onDelete: Cascade)
+  @@index([runId])
+}
+
+model Artifact {
+  id        String   @id @default(cuid())
+  runId     String
+  key       String // stable id across versions
+  version   Int
+  title     String
+  kind      String // markdown|code|mermaid
+  content   String
+  createdAt DateTime @default(now())
+  run       AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  @@unique([runId, key, version])
+}
+
+model PermissionAudit {
+  id        String   @id @default(cuid())
+  runId     String
+  agentId   String
+  tool      String
+  decision  String
+  reason    String
+  argsHash  String
+  createdAt DateTime @default(now())
+  @@index([runId])
+}
