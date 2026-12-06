@@ -153,3 +153,156 @@ model PermissionAudit {
   createdAt DateTime @default(now())
   @@index([runId])
 }
+
+// ----- CORTEX Enterprise Platform (Providers, Vault, Models, Settings, MCP, Knowledge, Onboarding) -----
+
+model Provider {
+  id            String             @id @default(cuid())
+  slug          String             @unique
+  name          String
+  description   String
+  category      String             @default("cloud") // cloud | local | gateway
+  baseUrl       String
+  defaultModel  String             @default("")
+  temperature   Float              @default(0.3)
+  maxTokens     Int                @default(4096)
+  enabled       Boolean            @default(false)
+  status        String             @default("unconfigured") // connected | disconnected | error | unconfigured
+  lastCheckedAt DateTime?
+  lastLatencyMs Int?
+  lastError     String?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  secret        ProviderSecret?
+  models        ModelEntry[]
+  healthChecks  ConnectionHealth[]
+
+  @@index([category])
+  @@index([enabled])
+}
+
+model ProviderSecret {
+  id             String   @id @default(cuid())
+  providerId     String   @unique
+  encryptedValue String
+  iv             String
+  authTag        String
+  keyVersion     Int      @default(1)
+  maskedPreview  String
+  updatedAt      DateTime @updatedAt
+  provider       Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+}
+
+model ModelEntry {
+  id               String   @id @default(cuid())
+  providerId       String
+  modelId          String
+  displayName      String
+  contextWindow    Int      @default(128000)
+  capabilitiesJson String   @default("[\"streaming\"]")
+  inputCostPer1M   Float    @default(0)
+  outputCostPer1M  Float    @default(0)
+  isFavorite       Boolean  @default(false)
+  isDefault        Boolean  @default(false)
+  isPinned         Boolean  @default(false)
+  discoveredAt     DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  provider         Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, modelId])
+  @@index([isFavorite])
+  @@index([isDefault])
+}
+
+model SettingItem {
+  id               String   @id @default(cuid())
+  key              String   @unique
+  category         String
+  title            String
+  description      String
+  valueJson        String
+  defaultValueJson String
+  type             String   @default("string") // string | number | boolean | select | string[]
+  optionsJson      String   @default("[]")
+  visible          Boolean  @default(true)
+  searchable       Boolean  @default(true)
+  updatedAt        DateTime @updatedAt
+
+  @@index([category])
+}
+
+model MCPServer {
+  id                String    @id @default(cuid())
+  name              String    @unique
+  description       String    @default("")
+  transport         String    @default("stdio") // stdio | sse | http
+  endpoint          String
+  argsJson          String    @default("[]")
+  authType          String    @default("none") // none | bearer | header | oauth
+  encryptedAuthJson String?
+  authMask          String    @default("")
+  enabled           Boolean   @default(true)
+  status            String    @default("disconnected") // connected | disconnected | error
+  lastTestedAt      DateTime?
+  lastError         String?
+  toolsJson         String    @default("[]")
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model KnowledgeSource {
+  id         String           @id @default(cuid())
+  projectId  String?
+  title      String
+  sourceType String           // txt | pdf | docx | csv | markdown
+  filePath   String           @default("")
+  chunkCount Int              @default(0)
+  status     String           @default("pending") // pending | chunking | indexing | ready | failed
+  progress   Int              @default(0)
+  error      String?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  chunks     KnowledgeChunk[]
+
+  @@index([status])
+  @@index([projectId])
+}
+
+model KnowledgeChunk {
+  id            String          @id @default(cuid())
+  sourceId      String
+  idx           Int
+  content       String
+  tokenEstimate Int             @default(0)
+  embeddingJson String          @default("[]")
+  createdAt     DateTime        @default(now())
+  source        KnowledgeSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceId, idx])
+}
+
+model ConnectionHealth {
+  id         String   @id @default(cuid())
+  providerId String
+  status     String
+  latencyMs  Int?
+  error      String?
+  checkedAt  DateTime @default(now())
+  provider   Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([providerId, checkedAt])
+}
+
+model OnboardingState {
+  id                  String   @id @default("default")
+  currentStep         Int      @default(1)
+  completedStepsJson  String   @default("[]")
+  selectedProvider    String   @default("openai")
+  selectedModel       String   @default("")
+  workspaceFolder     String   @default("~/workspace")
+  knowledgeFolder     String   @default("~/cortex-vault")
+  enabledFeaturesJson String   @default("{\"mcp\":true,\"localModels\":true,\"memory\":true,\"knowledge\":true}")
+  completed           Boolean  @default(false)
+  dismissed           Boolean  @default(false)
+  updatedAt           DateTime @updatedAt
+}

@@ -52,6 +52,7 @@ import { ProjectsModule } from './modules/ProjectsModule';
 import { WorkflowsModule } from './modules/WorkflowsModule';
 import { PluginsModule } from './modules/PluginsModule';
 import { SettingsModule } from './modules/SettingsModule';
+import { OnboardingWizard } from './modules/OnboardingWizard';
 
 const STORAGE_KEY = 'cortex-harness-state-v1';
 const CONTEXT_PANEL_STORAGE_KEY = 'cortex-context-panel-open';
@@ -85,6 +86,7 @@ export function CortexShell() {
   const [browserToolsWidth, setBrowserToolsWidth] = useState(400);
   const [runLogOpen, setRunLogOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(false);
   const [runtimeRunId, setRuntimeRunId] = useState<string | null>(null);
   const [runtimeAgentId, setRuntimeAgentId] = useState<string | null>(null);
   const [inspectorTarget, setInspectorTarget] = useState<InspectorTarget>({
@@ -830,6 +832,7 @@ export function CortexShell() {
                     onNavigate={handleNavigate}
                     onToggleTask={handleToggleTask}
                     onCreateChat={() => handleCreateChat('new')}
+                    onOpenWizard={() => setWizardOpen(true)}
                   />
                 )}
                 {activeModule === 'chat' && (
@@ -921,6 +924,7 @@ export function CortexShell() {
                     state={state}
                     onUpdateSettings={handleUpdateSettings}
                     onResetWorkspace={handleResetWorkspace}
+                    onOpenWizard={() => setWizardOpen(true)}
                   />
                 )}
               </motion.div>
@@ -1002,6 +1006,14 @@ export function CortexShell() {
         onToggleRunLog={() => setRunLogOpen((v) => !v)}
         onStartRuntimeRun={handleStartRuntimeRun}
         onOpenRuntimeRun={handleOpenRuntimeRun}
+      />
+
+      <OnboardingWizard
+        open={wizardOpen}
+        onClose={() => setWizardOpen(false)}
+        onCompleted={() =>
+          addLog('Router', 'success', 'Enterprise setup wizard completed')
+        }
       />
     </div>
   );

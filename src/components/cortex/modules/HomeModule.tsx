@@ -23,9 +23,10 @@ interface HomeModuleProps {
   ) => void;
   onToggleTask: (taskId: string) => void;
   onCreateChat: () => void;
+  onOpenWizard?: () => void;
 }
 
-export function HomeModule({ state, onNavigate, onToggleTask, onCreateChat }: HomeModuleProps) {
+export function HomeModule({ state, onNavigate, onToggleTask, onCreateChat, onOpenWizard }: HomeModuleProps) {
   const pinnedNotes = state.brainItems.filter((b) => b.pinned);
   const openTasks = state.tasks.filter((t) => t.status !== 'done');
   const completedTasks = state.tasks.filter((t) => t.status === 'done').length;
@@ -72,6 +73,15 @@ export function HomeModule({ state, onNavigate, onToggleTask, onCreateChat }: Ho
           </p>
         </div>
         <div className="flex items-center gap-2.5 shrink-0">
+          {onOpenWizard && (
+            <button
+              type="button"
+              onClick={onOpenWizard}
+              className="px-3.5 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+            >
+              Setup Wizard
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onNavigate('knowledge', { knowledgeTab: 'inbox' })}

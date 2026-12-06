@@ -193,6 +193,19 @@ export async function runLlmCompletion(opts: {
     return completion.choices[0]?.message?.content ?? '';
   }
 
+  try {
+    const { routeChatCompletion } = await import('@/lib/enterprise/router');
+    const routed = await routeChatCompletion({
+      messages: [
+        { role: 'system', content: opts.system },
+        ...opts.messages,
+      ],
+    });
+    if (routed.text) return routed.text;
+  } catch {
+    // No enabled enterprise vault provider yet; fall through to env / offline fallback
+  }
+
   const external = await callConfiguredExternalLlm(opts.system, opts.messages);
   if (external !== null) {
     return external;

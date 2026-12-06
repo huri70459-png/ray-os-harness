@@ -31,6 +31,7 @@ import type {
   WikiPage,
 } from '@/lib/types';
 import { mapLibrarianResultToKnowledge } from './knowledge/ingestMapping';
+import { KnowledgePipelinePanel } from './knowledge/KnowledgePipelinePanel';
 
 interface KnowledgeModuleProps {
   state: CortexState;
@@ -1152,6 +1153,7 @@ export function KnowledgeModule({
                 </div>
               )}
             </div>
+            <KnowledgePipelinePanel projectId={inboxProjectId || null} />
           </div>
         )}
       </div>
